@@ -1,8 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/periodic_refresh.dart';
 import 'list_detail_page.dart';
 import 'share_list_dialog.dart';
 
@@ -24,10 +23,10 @@ class ListOverviewPage extends StatefulWidget {
   State<ListOverviewPage> createState() => _ListOverviewPageState();
 }
 
-class _ListOverviewPageState extends State<ListOverviewPage> {
+class _ListOverviewPageState extends State<ListOverviewPage>
+    with PeriodicRefresh {
   final List<ShoppingListSummary> _lists = <ShoppingListSummary>[];
   late final ShareEmailHistoryStore _shareEmailHistoryStore;
-  Timer? _refreshTimer;
 
   bool _isLoading = true;
   bool _isRefreshing = false;
@@ -39,17 +38,12 @@ class _ListOverviewPageState extends State<ListOverviewPage> {
     _shareEmailHistoryStore =
         widget.shareEmailHistoryStore ?? SecureShareEmailHistoryStore();
     _reloadLists();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted) {
-        _reloadLists(silent: true);
-      }
-    });
+    startPeriodicRefresh();
   }
 
   @override
-  void dispose() {
-    _refreshTimer?.cancel();
-    super.dispose();
+  void onPeriodicRefresh() {
+    _reloadLists(silent: true);
   }
 
   Future<void> _reloadLists({bool silent = false}) async {

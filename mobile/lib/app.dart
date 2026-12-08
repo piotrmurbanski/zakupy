@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'features/auth/app_home_page.dart';
@@ -8,10 +9,15 @@ import 'features/auth/auth_session_store.dart';
 import 'features/auth/session_controller.dart';
 
 const _brandGreen = Color(0xFF10B96B);
-const _defaultApiBaseUrl = String.fromEnvironment(
+const _definedApiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: '',
 );
+
+// On web the API is served from the same origin as the app.
+final _defaultApiBaseUrl = _definedApiBaseUrl.isNotEmpty
+    ? _definedApiBaseUrl
+    : (kIsWeb ? Uri.base.origin : '');
 
 ThemeData buildLightTheme() {
   final colorScheme = ColorScheme.fromSeed(

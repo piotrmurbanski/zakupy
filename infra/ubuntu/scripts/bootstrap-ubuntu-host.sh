@@ -20,7 +20,8 @@ fi
 mkdir -p \
   "$DEPLOY_ROOT/gateway" \
   "$DEPLOY_ROOT/dev" \
-  "$DEPLOY_ROOT/prod"
+  "$DEPLOY_ROOT/prod" \
+  "$DEPLOY_ROOT/web"
 
 chown -R "$RUNNER_USER:$RUNNER_USER" "$DEPLOY_ROOT"
 
@@ -38,6 +39,7 @@ Directories prepared:
   $DEPLOY_ROOT/gateway
   $DEPLOY_ROOT/dev
   $DEPLOY_ROOT/prod
+  $DEPLOY_ROOT/web
 
 Runner directory prepared:
   $RUNNER_DIR

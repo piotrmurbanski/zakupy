@@ -1,0 +1,78 @@
+name: Web Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - develop
+      - main
+    paths:
+      - 'mobile/**'
+      - 'infra/ubuntu/scripts/deploy-web.sh'
+      - '.github/workflows/web-deploy.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Run Flutter tests
+        run: flutter test
+
+      # No API_BASE_URL: the web app calls the API on its own origin.
+      - name: Build web app
+        run: flutter build web --release
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: mobile/build/web
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - zakupy-deploy
+    concurrency:
+      group: web-deploy-${{ github.ref_name }}
+      cancel-in-progress: true
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download web build
+        uses: actions/download-artifact@v4
+        with:
+          name: web-build
+          path: ${{ runner.temp }}/web-build
+
+      - name: Deploy web build
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            TARGET_ENV=prod
+          else
+            TARGET_ENV=dev
+          fi
+          sh infra/ubuntu/scripts/deploy-web.sh "${{ runner.temp }}/web-build" "$TARGET_ENV"

@@ -432,7 +432,7 @@ function buildSessionToken(userId: string) {
     id: `sess-${userId}`,
     userId,
     tokenHash: hashSecret(rawToken),
-    expiresAt: new Date('2026-07-01T00:00:00.000Z'),
+    expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
     revokedAt: null,
     lastUsedAt: new Date('2026-04-01T00:00:00.000Z'),
     createdAt: new Date('2026-04-01T00:00:00.000Z'),

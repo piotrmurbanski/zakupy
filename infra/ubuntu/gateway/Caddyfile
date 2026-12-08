@@ -1,7 +1,37 @@
+# Plain HTTP API endpoints used by the Android app.
 http://{$TAILSCALE_HOSTNAME} {
   reverse_proxy zakupy-backend-prod:3000
 }
 
 http://{$TAILSCALE_HOSTNAME}:{$CADDY_DEV_PORT} {
   reverse_proxy zakupy-backend-dev:3000
+}
+
+# Web app (PWA) + API on one origin. Bound to localhost only;
+# `tailscale serve` terminates HTTPS in front of these ports.
+(web_and_api) {
+  encode zstd gzip
+
+  @web file {
+    root /srv/web/{args[0]}
+    try_files {path} {path}index.html
+  }
+
+  handle @web {
+    root * /srv/web/{args[0]}
+    header Cache-Control "no-cache"
+    file_server
+  }
+
+  handle {
+    reverse_proxy {args[1]}
+  }
+}
+
+http://:8180 {
+  import web_and_api prod zakupy-backend-prod:3000
+}
+
+http://:8181 {
+  import web_and_api dev zakupy-backend-dev:3000
 }

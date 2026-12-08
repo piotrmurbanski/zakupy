@@ -140,6 +140,7 @@ jobs:
 
       - name: Deploy shared gateway
         run: |
+          mkdir -p "${{ env.DEPLOY_ROOT }}/web"
           sh infra/ubuntu/scripts/deploy-stack.sh \
             infra/ubuntu/gateway \
             "${{ env.DEPLOY_ROOT }}/gateway" \

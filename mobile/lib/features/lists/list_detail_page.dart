@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/item_icon.dart';
 import '../../core/network/api_client.dart';
+import '../../core/periodic_refresh.dart';
 import '../../core/network/collection_sync.dart';
 import 'share_list_dialog.dart';
 
@@ -67,7 +68,8 @@ class ListDetailPage extends StatefulWidget {
   State<ListDetailPage> createState() => _ListDetailPageState();
 }
 
-class _ListDetailPageState extends State<ListDetailPage> {
+class _ListDetailPageState extends State<ListDetailPage>
+    with PeriodicRefresh {
   final List<ShoppingListItem> _items = <ShoppingListItem>[];
   final List<ItemSuggestion> _suggestions = <ItemSuggestion>[];
   final Set<String> _pendingItemIds = <String>{};
@@ -85,7 +87,6 @@ class _ListDetailPageState extends State<ListDetailPage> {
   String? _errorMessage;
   _WhatsAppDraft? _lastWhatsAppDraft;
   int _temporaryItemCounter = 0;
-  Timer? _refreshTimer;
 
   @override
   void initState() {
@@ -97,19 +98,14 @@ class _ListDetailPageState extends State<ListDetailPage> {
     _reloadItems();
     _reloadSuggestions();
     _reloadListDetail(silent: true);
-    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted) {
-        _reloadItems(silent: true);
-        _reloadSuggestions(silent: true);
-        _reloadListDetail(silent: true);
-      }
-    });
+    startPeriodicRefresh();
   }
 
   @override
-  void dispose() {
-    _refreshTimer?.cancel();
-    super.dispose();
+  void onPeriodicRefresh() {
+    _reloadItems(silent: true);
+    _reloadSuggestions(silent: true);
+    _reloadListDetail(silent: true);
   }
 
   Future<void> _reloadItems({bool silent = false}) async {

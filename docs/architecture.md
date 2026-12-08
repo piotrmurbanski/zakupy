@@ -3,8 +3,8 @@
 ## Overview
 
 Listek starts as a private family shopping-list app for two users:
-- one Android phone
-- one iPhone
+- one Android phone (native Flutter APK)
+- one iPhone (Flutter web build installed as a PWA from Safari; see `docs/web-app.md`)
 - one backend running on a home VM
 - private network access through Tailscale
 
@@ -25,7 +25,7 @@ The recommended architecture is a modular monolith:
 ```text
 +-------------------+       +-------------------+
 | Android phone     |       | iPhone            |
-| Flutter app       |       | Flutter app       |
+| Flutter app (APK) |       | Flutter web (PWA) |
 +---------+---------+       +---------+---------+
           |                           |
           | HTTPS over Tailscale      |
@@ -285,7 +285,7 @@ Magic links can be added later, but the initial contract should assume numeric o
 - sessions should survive normal app restarts
 - logout revokes only the current trusted session
 - deleting app storage or reinstalling the app should require a new code verification
-- sessions should have a long but finite lifetime, for example 90 days with rolling `last_used_at` updates
+- sessions should have a long but finite lifetime, currently 365 days from login (not extended on use); the app auto-refreshes data every 30 seconds while visible
 
 ### Security constraints
 
@@ -426,6 +426,7 @@ When the MVP works well, add features in this order:
 ## Decisions for now
 
 - Choose one shared Flutter app instead of separate iOS and Android apps.
+- Ship the iPhone version as the Flutter web build (PWA) instead of a native iOS app, to avoid the Apple developer account and the 7-day sideload limit.
 - Choose one backend on the VM instead of two independent services.
 - Keep the backend private behind Tailscale.
 - Delay complex realtime and offline-first mechanics.

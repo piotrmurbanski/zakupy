@@ -440,7 +440,7 @@ test('GET /auth/me returns the authenticated user for a valid session', async ()
         tokenHash: hashSecret(rawToken),
         deviceLabel: null,
         lastUsedAt: new Date('2026-04-05T20:00:00.000Z'),
-        expiresAt: new Date('2026-07-05T20:00:00.000Z'),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
         revokedAt: null,
         createdAt: new Date('2026-04-05T20:00:00.000Z'),
         updatedAt: new Date('2026-04-05T20:00:00.000Z')
@@ -477,7 +477,7 @@ test('PATCH /auth/me saves a normalized phone number for the authenticated user'
         tokenHash: hashSecret(rawToken),
         deviceLabel: null,
         lastUsedAt: new Date('2026-04-05T20:00:00.000Z'),
-        expiresAt: new Date('2026-07-05T20:00:00.000Z'),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
         revokedAt: null,
         createdAt: new Date('2026-04-05T20:00:00.000Z'),
         updatedAt: new Date('2026-04-05T20:00:00.000Z')
@@ -519,7 +519,7 @@ test('PATCH /auth/me clears the saved phone number when null is provided', async
         tokenHash: hashSecret(rawToken),
         deviceLabel: null,
         lastUsedAt: new Date('2026-04-05T20:00:00.000Z'),
-        expiresAt: new Date('2026-07-05T20:00:00.000Z'),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
         revokedAt: null,
         createdAt: new Date('2026-04-05T20:00:00.000Z'),
         updatedAt: new Date('2026-04-05T20:00:00.000Z')
@@ -559,7 +559,7 @@ test('PATCH /auth/me rejects an invalid phone number', async () => {
         tokenHash: hashSecret(rawToken),
         deviceLabel: null,
         lastUsedAt: new Date('2026-04-05T20:00:00.000Z'),
-        expiresAt: new Date('2026-07-05T20:00:00.000Z'),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
         revokedAt: null,
         createdAt: new Date('2026-04-05T20:00:00.000Z'),
         updatedAt: new Date('2026-04-05T20:00:00.000Z')
@@ -598,7 +598,7 @@ test('POST /auth/logout revokes the current session', async () => {
         tokenHash: hashSecret(rawToken),
         deviceLabel: null,
         lastUsedAt: new Date('2026-04-05T20:00:00.000Z'),
-        expiresAt: new Date('2026-07-05T20:00:00.000Z'),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
         revokedAt: null,
         createdAt: new Date('2026-04-05T20:00:00.000Z'),
         updatedAt: new Date('2026-04-05T20:00:00.000Z')

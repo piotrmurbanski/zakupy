@@ -20,6 +20,17 @@ Po wygenerowaniu projektu:
 - dostosuj `pubspec.yaml`, jeśli `flutter create` nadpisze część ustawień
 - ustaw adres API na backend dostępny przez Tailscale
 
+## Web (PWA)
+
+iPhone korzysta z wersji webowej instalowanej z Safari, zamiast natywnej aplikacji iOS. Szczegóły: `docs/web-app.md`.
+
+```bash
+cd mobile
+flutter build web --release
+```
+
+Wersja webowa nie potrzebuje `API_BASE_URL`, bo łączy się z API pod tym samym adresem, z którego została załadowana.
+
 ## Real devices
 
 Aplikacja zapisuje sesję lokalnie, więc po logowaniu nie trzeba ręcznie wklejać tokena.

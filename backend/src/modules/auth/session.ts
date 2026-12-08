@@ -5,7 +5,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { UserRecord } from '../../lib/types.js';
 
 export const AUTH_CODE_TTL_MINUTES = 10;
-export const AUTH_SESSION_TTL_DAYS = 90;
+export const AUTH_SESSION_TTL_DAYS = 365;
 export const AUTH_CODE_MAX_ATTEMPTS = 5;
 export const AUTH_CODE_RESEND_WINDOW_SECONDS = 60;
 

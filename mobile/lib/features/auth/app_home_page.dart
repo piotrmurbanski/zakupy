@@ -1,8 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/periodic_refresh.dart';
 import '../../core/network/collection_sync.dart';
 import '../../core/theme/theme_mode_menu.dart';
 import 'auth_profile_store.dart';
@@ -39,9 +38,9 @@ class AppHomePage extends StatefulWidget {
   State<AppHomePage> createState() => _AppHomePageState();
 }
 
-class _AppHomePageState extends State<AppHomePage> {
+class _AppHomePageState extends State<AppHomePage>
+    with PeriodicRefresh {
   final List<ShoppingListSummary> _lists = <ShoppingListSummary>[];
-  Timer? _refreshTimer;
 
   bool _isLoading = true;
   bool _isUpdating = false;
@@ -52,17 +51,12 @@ class _AppHomePageState extends State<AppHomePage> {
   void initState() {
     super.initState();
     _loadLists();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted) {
-        _loadLists(silent: true);
-      }
-    });
+    startPeriodicRefresh();
   }
 
   @override
-  void dispose() {
-    _refreshTimer?.cancel();
-    super.dispose();
+  void onPeriodicRefresh() {
+    _loadLists(silent: true);
   }
 
   ApiClient get _apiClient {
