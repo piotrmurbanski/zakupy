@@ -130,27 +130,44 @@ export function createAuthRoutes(deps: AuthRoutesDeps = defaultDeps): FastifyPlu
         return reply.tooManyRequests('Too many invalid attempts');
       }
 
-      if (authCode.codeHash !== hashSecret(body.code)) {
-        await deps.prisma.authCode.update({
-          where: {
-            id: authCode.id
-          },
-          data: {
-            attemptCount: authCode.attemptCount + 1
+      // Reserve an attempt atomically before comparing the code, so concurrent
+      // guesses cannot all slip past the attempt limit check above.
+      const reserved = await deps.prisma.authCode.updateMany({
+        where: {
+          id: authCode.id,
+          attemptCount: {
+            lt: AUTH_CODE_MAX_ATTEMPTS
           }
-        });
+        },
+        data: {
+          attemptCount: {
+            increment: 1
+          }
+        }
+      });
 
+      if (reserved.count === 0) {
+        return reply.tooManyRequests('Too many invalid attempts');
+      }
+
+      if (authCode.codeHash !== hashSecret(body.code)) {
         return reply.unauthorized('Invalid email or code');
       }
 
-      await deps.prisma.authCode.update({
+      // Consume the code only if nobody else has, so a code yields one session.
+      const consumed = await deps.prisma.authCode.updateMany({
         where: {
-          id: authCode.id
+          id: authCode.id,
+          consumedAt: null
         },
         data: {
           consumedAt: now
         }
       });
+
+      if (consumed.count === 0) {
+        return reply.unauthorized('Invalid email or code');
+      }
 
       let user = await deps.prisma.user.findUnique({
         where: {
