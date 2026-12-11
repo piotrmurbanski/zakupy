@@ -4,6 +4,7 @@ import '../../core/network/api_client.dart';
 import '../../core/periodic_refresh.dart';
 import '../../core/network/collection_sync.dart';
 import '../../core/theme/theme_mode_menu.dart';
+import '../../core/widgets/bottom_action_bar.dart';
 import 'auth_profile_store.dart';
 import 'auth_models.dart';
 import '../lists/archived_lists_page.dart';
@@ -38,8 +39,7 @@ class AppHomePage extends StatefulWidget {
   State<AppHomePage> createState() => _AppHomePageState();
 }
 
-class _AppHomePageState extends State<AppHomePage>
-    with PeriodicRefresh {
+class _AppHomePageState extends State<AppHomePage> with PeriodicRefresh {
   final List<ShoppingListSummary> _lists = <ShoppingListSummary>[];
 
   bool _isLoading = true;
@@ -204,15 +204,20 @@ class _AppHomePageState extends State<AppHomePage>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Twoje listy'),
-        actions: [
-          IconButton(
-            onPressed: _isUpdating ? null : () => _loadLists(),
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Odśwież',
+        toolbarHeight: 72,
+        titleSpacing: 20,
+        title: Text(
+          'Zakupy',
+          style: theme.textTheme.headlineLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.8,
           ),
+        ),
+        actions: [
           IconButton(
             onPressed: _openArchivedLists,
             icon: const Icon(Icons.archive_outlined),
@@ -238,18 +243,18 @@ class _AppHomePageState extends State<AppHomePage>
             currentThemeMode: widget.themeMode,
             onSelected: widget.onThemeModeChanged,
           ),
+          const SizedBox(width: 4),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      bottomNavigationBar: BottomActionBar(
+        label: 'Nowa lista',
         onPressed: _isUpdating ? null : _createList,
-        icon: const Icon(Icons.add),
-        label: const Text('Nowa lista'),
       ),
       body: RefreshIndicator(
         onRefresh: () => _loadLists(silent: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             if (_isLoading && _lists.isEmpty)
               const Padding(
@@ -291,21 +296,14 @@ class _AppHomePageState extends State<AppHomePage>
   }
 
   Widget _buildListCard(ShoppingListSummary list) {
-    final canArchive = list.isOwnedBy(widget.session.session.user.id);
-    final card = Card(
-      child: ListTile(
-        onTap: () => _openList(list),
-        title: _ListTitle(name: list.name, plannedFor: list.plannedFor),
-        subtitle: Text(
-          list.isOwnedBy(widget.session.session.user.id)
-              ? 'Właściciel'
-              : 'Udostępniona Tobie',
-        ),
-        trailing: const Icon(Icons.chevron_right),
-      ),
+    final isOwner = list.isOwnedBy(widget.session.session.user.id);
+    final card = _ListCard(
+      list: list,
+      isOwner: isOwner,
+      onTap: () => _openList(list),
     );
 
-    if (!canArchive) {
+    if (!isOwner) {
       return card;
     }
 
@@ -314,10 +312,10 @@ class _AppHomePageState extends State<AppHomePage>
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: Alignment.centerRight,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.secondaryContainer,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Icon(
           Icons.archive_outlined,
@@ -357,33 +355,98 @@ class _AppHomePageState extends State<AppHomePage>
   }
 }
 
-class _ListTitle extends StatelessWidget {
-  const _ListTitle({required this.name, required this.plannedFor});
+class _ListCard extends StatelessWidget {
+  const _ListCard({
+    required this.list,
+    required this.isOwner,
+    required this.onTap,
+  });
 
-  final String name;
-  final DateTime? plannedFor;
+  final ShoppingListSummary list;
+  final bool isOwner;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      runSpacing: 6,
-      children: [
-        Text(name),
-        if (plannedFor != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              _formatDate(plannedFor!),
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final total = list.itemCount;
+    final checked = list.checkedCount ?? 0;
+    final meta = <String>[
+      if (list.plannedFor != null) _formatDate(list.plannedFor!),
+      if (!isOwner) 'Udostępniona Tobie',
+    ].join(' · ');
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(
+                    child: Text(
+                      list.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (meta.isNotEmpty) ...[
+                    const SizedBox(width: 12),
+                    Text(
+                      meta,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (total != null && total > 0) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: checked / total,
+                          minHeight: 8,
+                          backgroundColor: colors.surfaceContainerHigh,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      '$checked / $total',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ] else if (total == 0) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Pusta lista',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 
@@ -471,7 +534,7 @@ class _ListEditorDialogState extends State<_ListEditorDialog> {
               subtitle: _plannedFor == null
                   ? null
                   : Text(
-                      'Dzisiejsza data: ${_ListTitle._formatDate(_plannedFor!)}',
+                      'Dzisiejsza data: ${_ListCard._formatDate(_plannedFor!)}',
                     ),
               value: _plannedFor != null,
               onChanged: (enabled) {
