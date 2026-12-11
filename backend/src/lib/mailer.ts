@@ -1,6 +1,6 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 
-import { env } from '../config/env.js';
+import { smtpEnv as env } from '../config/smtp.js';
 
 type SendAuthCodeParams = {
   email: string;
