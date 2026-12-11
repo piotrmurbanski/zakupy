@@ -28,16 +28,15 @@ Map<String, dynamic> _readResponseObject(
 
 class ApiClient {
   ApiClient({required String baseUrl, String accessToken = '', Dio? dio})
-    : baseUrl = normalizeBaseUrl(baseUrl),
-      accessToken = accessToken.trim(),
-      _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              baseUrl: normalizeBaseUrl(baseUrl),
-              responseType: ResponseType.json,
-            ),
-          );
+      : baseUrl = normalizeBaseUrl(baseUrl),
+        accessToken = accessToken.trim(),
+        _dio = dio ??
+            Dio(
+              BaseOptions(
+                baseUrl: normalizeBaseUrl(baseUrl),
+                responseType: ResponseType.json,
+              ),
+            );
 
   final String baseUrl;
   final String accessToken;
@@ -455,12 +454,17 @@ class ShoppingListSummary {
     required this.createdAt,
     required this.updatedAt,
     this.archivedAt,
+    this.itemCount,
+    this.checkedCount,
   });
 
   final String id;
   final String name;
   final String ownerUserId;
   final bool isArchived;
+  // Only GET /lists returns counts; other endpoints leave them null.
+  final int? itemCount;
+  final int? checkedCount;
   final DateTime? plannedFor;
   final DateTime? archivedAt;
   final DateTime createdAt;
@@ -476,14 +480,15 @@ class ShoppingListSummary {
       plannedFor: json['plannedFor'] == null
           ? null
           : DateTime.parse(json['plannedFor'] as String),
-      isArchived:
-          json['isArchived'] as bool? ??
+      isArchived: json['isArchived'] as bool? ??
           ((json['archivedAt'] as String?) != null),
       archivedAt: json['archivedAt'] == null
           ? null
           : DateTime.parse(json['archivedAt'] as String),
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
+      itemCount: json['itemCount'] as int?,
+      checkedCount: json['checkedCount'] as int?,
     );
   }
 }
@@ -795,7 +800,7 @@ class ShareListResult {
   const ShareListResult.member(ListMember member) : this._(member: member);
 
   const ShareListResult.invitation(PendingListInvitation invitation)
-    : this._(invitation: invitation);
+      : this._(invitation: invitation);
 
   final ListMember? member;
   final PendingListInvitation? invitation;

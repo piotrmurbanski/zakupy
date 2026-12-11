@@ -218,9 +218,26 @@ type InvitationRepository = {
   }): Promise<InvitationRecord[]>;
 };
 
+type ListItemCountRow = {
+  listId: string;
+  isChecked: boolean;
+  _count: { _all: number };
+};
+
+type ListItemCountRepository = {
+  groupBy(args: {
+    by: ['listId', 'isChecked'];
+    where: { listId: { in: string[] } };
+    _count: { _all: true };
+  }): Promise<ListItemCountRow[]>;
+};
+
+type ListItemCounts = { itemCount: number; checkedCount: number };
+
 type ListRoutesDeps = {
   prisma: {
     shoppingList: ListRepository;
+    listItem: ListItemCountRepository;
     listMember: ListMemberRepository;
     user: UserRepository;
     authSession: AuthSessionRepository;
@@ -262,6 +279,34 @@ function toListResponse(
     createdAt: list.createdAt,
     updatedAt: list.updatedAt
   };
+}
+
+async function countItemsByList(
+  listItems: ListItemCountRepository,
+  listIds: string[],
+): Promise<Map<string, ListItemCounts>> {
+  const counts = new Map<string, ListItemCounts>();
+
+  if (listIds.length === 0) {
+    return counts;
+  }
+
+  const rows = await listItems.groupBy({
+    by: ['listId', 'isChecked'],
+    where: { listId: { in: listIds } },
+    _count: { _all: true },
+  });
+
+  for (const row of rows) {
+    const current = counts.get(row.listId) ?? { itemCount: 0, checkedCount: 0 };
+    current.itemCount += row._count._all;
+    if (row.isChecked) {
+      current.checkedCount += row._count._all;
+    }
+    counts.set(row.listId, current);
+  }
+
+  return counts;
 }
 
 function toMemberResponse(
@@ -421,8 +466,16 @@ export function createListRoutes(deps: ListRoutesDeps = defaultDeps): FastifyPlu
         }
       });
 
+      const counts = await countItemsByList(
+        deps.prisma.listItem,
+        lists.map((list) => list.id),
+      );
+
       return {
-        items: lists.map(toListResponse)
+        items: lists.map((list) => ({
+          ...toListResponse(list),
+          ...(counts.get(list.id) ?? { itemCount: 0, checkedCount: 0 }),
+        }))
       };
     });
 

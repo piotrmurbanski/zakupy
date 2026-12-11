@@ -26,6 +26,7 @@ type TestList = {
   createdAt: Date;
   updatedAt: Date;
   memberIds: Set<string>;
+  itemChecks?: boolean[];
 };
 
 type TestListMember = {
@@ -114,6 +115,23 @@ async function buildApp(
   }
 
   const prismaMock = {
+    listItem: {
+      groupBy: async ({ where }: { where: { listId: { in: string[] } } }) => {
+        const rows: Array<{ listId: string; isChecked: boolean; _count: { _all: number } }> = [];
+
+        for (const listId of where.listId.in) {
+          const checks = listsById.get(listId)?.itemChecks ?? [];
+          for (const isChecked of [false, true]) {
+            const count = checks.filter((value) => value === isChecked).length;
+            if (count > 0) {
+              rows.push({ listId, isChecked, _count: { _all: count } });
+            }
+          }
+        }
+
+        return rows;
+      }
+    },
     user: {
       findUnique: async ({ where }: { where: { id?: string; email?: string } }) => {
         if (where.id) {
@@ -472,6 +490,44 @@ test('GET /lists returns only lists visible to the user', async () => {
 
     assert.equal(response.statusCode, 200);
     assert.deepEqual(response.json().items.map((item: { name: string }) => item.name), ['Shared list']);
+  } finally {
+    await app.close();
+  }
+});
+
+test('GET /lists returns item and checked counts for each list', async () => {
+  const user = buildUser();
+  const groceries = buildList({ id: 'list_1', name: 'Groceries', itemChecks: [false, true, false, true, true] });
+  const empty = buildList({ id: 'list_2', name: 'Empty' });
+  const { rawToken, session } = buildSessionToken(user.id);
+  const { app } = await buildApp(
+    new Map([[user.id, user]]),
+    new Map([
+      [groceries.id, groceries],
+      [empty.id, empty]
+    ]),
+    [session]
+  );
+
+  try {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/lists',
+      headers: { authorization: `Bearer ${rawToken}` }
+    });
+
+    assert.equal(response.statusCode, 200);
+    const counts = response
+      .json()
+      .items.map((item: { name: string; itemCount: number; checkedCount: number }) => [
+        item.name,
+        item.itemCount,
+        item.checkedCount
+      ]);
+    assert.deepEqual(counts, [
+      ['Groceries', 5, 3],
+      ['Empty', 0, 0]
+    ]);
   } finally {
     await app.close();
   }

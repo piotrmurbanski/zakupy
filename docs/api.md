@@ -175,11 +175,16 @@ Response:
       "isArchived": false,
       "archivedAt": null,
       "createdAt": "2026-03-29T10:00:00.000Z",
-      "updatedAt": "2026-03-29T10:00:00.000Z"
+      "updatedAt": "2026-03-29T10:00:00.000Z",
+      "itemCount": 7,
+      "checkedCount": 2
     }
   ]
 }
 ```
+
+`itemCount` and `checkedCount` are only returned by this endpoint. The app
+uses them for the progress bar on each list card.
 
 Notes:
 - by default this returns active lists only

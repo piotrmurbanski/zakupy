@@ -71,3 +71,19 @@ Ports 443 and 8443 on this host are already used by other services.
 - Lists refresh every 30 seconds while the app is visible and immediately when
   it comes back to the foreground.
 - Sessions last 365 days from sign-in.
+
+## Design
+
+The app is used as an installed PWA on two phones (Pixel and iPhone 15), so
+the layout targets phone widths only.
+
+- Dark theme by default ("tryb w sklepie"); light and system remain in the
+  theme menu.
+- Main actions ("Nowa lista", "Dodaj produkt") are full-width buttons at the
+  bottom, inside the safe area.
+- Tapping a product checks it off. Long press or the pencil edits it, swipe
+  left deletes it.
+- Products are grouped by category (the item icon) and the list shows a
+  progress bar; "Do kupienia" hides checked products, "Wszystko" shows them.
+- Adding happens in a bottom sheet with a name field and frequent products;
+  the full editor (quantity, category, comment) is one tap away.
