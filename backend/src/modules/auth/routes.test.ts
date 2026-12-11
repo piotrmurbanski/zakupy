@@ -69,6 +69,7 @@ async function buildApp(options: {
   authCodes?: TestAuthCode[];
   sessions?: TestSession[];
   invitations?: TestInvitation[];
+  codelessEmails?: string[];
 }) {
   const app = Fastify();
   const now = options.now ?? new Date('2026-04-05T20:00:00.000Z');
@@ -306,7 +307,8 @@ async function buildApp(options: {
       now: () => now,
       sendAuthCode: async ({ email, code }) => {
         sentCodes.push({ email, code });
-      }
+      },
+      codelessEmails: new Set(options.codelessEmails ?? [])
     })
   );
 
@@ -332,6 +334,54 @@ test('POST /auth/request-code creates a code and sends it', async () => {
     assert.equal(sentCodes.length, 1);
     assert.equal(sentCodes[0]?.email, 'test@example.com');
     assert.equal(authCodes.length, 1);
+  } finally {
+    await app.close();
+  }
+});
+
+test('POST /auth/request-code signs in a codeless email without sending a code', async () => {
+  const { app, sentCodes, authCodes, sessions } = await buildApp({
+    codelessEmails: ['dev@example.com']
+  });
+
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/request-code',
+      payload: {
+        email: 'DEV@example.com'
+      }
+    });
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().status, 'signed_in');
+    assert.equal(typeof response.json().sessionToken, 'string');
+    assert.equal(response.json().user.email, 'dev@example.com');
+    assert.equal(sentCodes.length, 0);
+    assert.equal(authCodes.length, 0);
+    assert.equal(sessions.length, 1);
+  } finally {
+    await app.close();
+  }
+});
+
+test('POST /auth/request-code still sends a code to emails outside the codeless list', async () => {
+  const { app, sentCodes } = await buildApp({
+    codelessEmails: ['dev@example.com']
+  });
+
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/request-code',
+      payload: {
+        email: 'other@example.com'
+      }
+    });
+
+    assert.equal(response.statusCode, 202);
+    assert.equal(response.json().status, 'code_sent');
+    assert.equal(sentCodes.length, 1);
   } finally {
     await app.close();
   }

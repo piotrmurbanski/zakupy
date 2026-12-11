@@ -71,6 +71,11 @@ Ports 443 and 8443 on this host are already used by other services.
 - Lists refresh every 30 seconds while the app is visible and immediately when
   it comes back to the foreground.
 - Sessions last 365 days from sign-in.
+- Dev only: emails listed in `AUTH_CODELESS_EMAILS` (GitHub secret in the
+  `backend-dev` environment) sign in right after entering the email, with no
+  code. Trade-off: the dev API is also reachable over plain HTTP from the home
+  LAN, so anyone on that network who knows one of these emails can sign in to
+  dev as that user. Prod never sets this variable.
 
 ## Design
 

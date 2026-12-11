@@ -107,11 +107,22 @@ class SessionController extends ValueNotifier<SessionState> {
       );
       await _profileStore.write(_profile!);
 
-      await _authRepository.requestCode(
+      final signedIn = await _authRepository.requestCode(
         baseUrl: baseUrl,
         email: email,
         displayName: displayName,
       );
+
+      if (signedIn != null) {
+        final session = StoredAuthSession(
+          baseUrl: normalizeBaseUrl(baseUrl),
+          session: signedIn,
+        );
+        await _sessionStore.write(session);
+        value = SessionState.authenticated(session);
+        return;
+      }
+
       value = const SessionState.unauthenticated();
     } on ApiException catch (error) {
       value = SessionState.unauthenticated(errorMessage: error.message);

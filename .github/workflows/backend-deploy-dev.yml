@@ -136,6 +136,7 @@ jobs:
           SMTP_USER=${{ secrets.SMTP_USER }}
           SMTP_PASSWORD=${{ secrets.SMTP_PASSWORD }}
           SMTP_FROM=${{ vars.SMTP_FROM }}
+          AUTH_CODELESS_EMAILS=${{ secrets.AUTH_CODELESS_EMAILS }}
           EOF
 
       - name: Deploy shared gateway

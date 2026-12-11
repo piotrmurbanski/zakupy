@@ -5,7 +5,7 @@ import 'auth_session_store.dart';
 class AuthRepository {
   const AuthRepository();
 
-  Future<void> requestCode({
+  Future<AuthSession?> requestCode({
     required String baseUrl,
     required String email,
     String? displayName,

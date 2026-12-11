@@ -16,6 +16,19 @@ const envSchema = z.object({
   SMTP_USER: z.string().min(1).optional(),
   SMTP_PASSWORD: z.string().min(1).optional(),
   SMTP_FROM: z.string().email().optional(),
+  // Comma-separated emails that sign in without a code. Dev only.
+  AUTH_CODELESS_EMAILS: z
+    .string()
+    .optional()
+    .transform(
+      (value) =>
+        new Set(
+          (value ?? '')
+            .split(',')
+            .map((email) => email.trim().toLowerCase())
+            .filter((email) => email.length > 0),
+        ),
+    ),
 });
 
 export const env = envSchema.parse(process.env);

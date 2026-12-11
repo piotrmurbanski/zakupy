@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 
+import { env } from '../../config/env.js';
 import { defaultMailer } from '../../lib/mailer.js';
 import { prisma } from '../../lib/prisma.js';
 import type { AuthPrisma } from '../../lib/types.js';
@@ -23,6 +24,8 @@ type AuthRoutesDeps = {
   prisma: Pick<AuthPrisma, 'authCode' | 'authSession' | 'listInvitation' | 'listMember' | 'user'>;
   now: () => Date;
   sendAuthCode: (params: { email: string; code: string }) => Promise<void>;
+  // Emails that sign in without a code. Dev only: never set in prod.
+  codelessEmails?: ReadonlySet<string>;
 };
 
 const emailSchema = z.string().trim().email().transform((value) => value.toLowerCase());
@@ -46,6 +49,7 @@ const defaultDeps: AuthRoutesDeps = {
   prisma: prisma as unknown as AuthRoutesDeps['prisma'],
   now: () => new Date(),
   sendAuthCode: defaultMailer.sendAuthCode,
+  codelessEmails: env.AUTH_CODELESS_EMAILS,
 };
 
 function parseBody<T>(schema: z.ZodType<T>, body: unknown) {
@@ -70,6 +74,81 @@ async function findLatestActiveCode(deps: AuthRoutesDeps, email: string) {
   });
 }
 
+async function signIn(
+  deps: AuthRoutesDeps,
+  email: string,
+  displayName: string | undefined,
+  now: Date,
+) {
+  let user = await deps.prisma.user.findUnique({
+    where: {
+      email
+    }
+  });
+
+  if (!user) {
+    user = await deps.prisma.user.create({
+      data: {
+        email,
+        displayName: displayName?.trim() || deriveDisplayName(email)
+      }
+    });
+  }
+
+  const pendingInvitations = await deps.prisma.listInvitation.findMany({
+    where: {
+      email,
+      claimedAt: null
+    }
+  });
+
+  for (const invitation of pendingInvitations) {
+    const existingMembership = await deps.prisma.listMember.findUnique({
+      where: {
+        listId_userId: {
+          listId: invitation.listId,
+          userId: user.id
+        }
+      }
+    });
+
+    if (!existingMembership) {
+      await deps.prisma.listMember.create({
+        data: {
+          listId: invitation.listId,
+          userId: user.id,
+          role: invitation.role
+        }
+      });
+    }
+
+    await deps.prisma.listInvitation.update({
+      where: {
+        id: invitation.id
+      },
+      data: {
+        claimedAt: now,
+        claimedByUserId: user.id
+      }
+    });
+  }
+
+  const sessionToken = generateSessionToken();
+
+  await deps.prisma.authSession.create({
+    data: {
+      userId: user.id,
+      tokenHash: hashSecret(sessionToken),
+      expiresAt: getSessionExpiryDate(now)
+    }
+  });
+
+  return {
+    sessionToken,
+    user: toUserResponse(user)
+  };
+}
+
 export function createAuthRoutes(deps: AuthRoutesDeps = defaultDeps): FastifyPluginAsync {
   return async (app) => {
     app.post('/auth/request-code', async (request, reply) => {
@@ -81,6 +160,12 @@ export function createAuthRoutes(deps: AuthRoutesDeps = defaultDeps): FastifyPlu
 
       const email = normalizeEmail(body.email);
       const now = deps.now();
+
+      if (deps.codelessEmails?.has(email)) {
+        const session = await signIn(deps, email, body.displayName, now);
+        return { status: 'signed_in', ...session };
+      }
+
       const latestCode = await findLatestActiveCode(deps, email);
 
       if (latestCode && now.getTime() - latestCode.createdAt.getTime() < AUTH_CODE_RESEND_WINDOW_SECONDS * 1000) {
@@ -152,73 +237,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps = defaultDeps): FastifyPlu
         }
       });
 
-      let user = await deps.prisma.user.findUnique({
-        where: {
-          email
-        }
-      });
-
-      if (!user) {
-        user = await deps.prisma.user.create({
-          data: {
-            email,
-            displayName: body.displayName?.trim() || deriveDisplayName(email)
-          }
-        });
-      }
-
-      const pendingInvitations = await deps.prisma.listInvitation.findMany({
-        where: {
-          email,
-          claimedAt: null
-        }
-      });
-
-      for (const invitation of pendingInvitations) {
-        const existingMembership = await deps.prisma.listMember.findUnique({
-          where: {
-            listId_userId: {
-              listId: invitation.listId,
-              userId: user.id
-            }
-          }
-        });
-
-        if (!existingMembership) {
-          await deps.prisma.listMember.create({
-            data: {
-              listId: invitation.listId,
-              userId: user.id,
-              role: invitation.role
-            }
-          });
-        }
-
-        await deps.prisma.listInvitation.update({
-          where: {
-            id: invitation.id
-          },
-          data: {
-            claimedAt: now,
-            claimedByUserId: user.id
-          }
-        });
-      }
-
-      const sessionToken = generateSessionToken();
-
-      await deps.prisma.authSession.create({
-        data: {
-          userId: user.id,
-          tokenHash: hashSecret(sessionToken),
-          expiresAt: getSessionExpiryDate(now)
-        }
-      });
-
-      return {
-        sessionToken,
-        user: toUserResponse(user)
-      };
+      return signIn(deps, email, body.displayName, now);
     });
 
     app.post('/auth/logout', async (request, reply) => {
