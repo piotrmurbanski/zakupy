@@ -108,6 +108,23 @@ void main() {
     },
   );
 
+  test('requestCode signs in directly when the server skips the code',
+      () async {
+    authRepository.requestCodeSession = AuthSession(
+      sessionToken: 'codeless-token',
+      user: _buildUser(displayName: 'Tester'),
+    );
+
+    await controller.requestCode(
+      baseUrl: 'http://localhost:3000/',
+      email: 'test@example.com',
+    );
+
+    expect(controller.value.status, SessionStatus.authenticated);
+    expect(sessionStore.savedSession?.session.sessionToken, 'codeless-token');
+    expect(sessionStore.savedSession?.baseUrl, 'http://localhost:3000');
+  });
+
   test('verifyCode persists the authenticated session', () async {
     authRepository.verifyCodeResponse = AuthSession(
       sessionToken: 'new-token',
@@ -345,6 +362,7 @@ class _FakeAuthRepository extends AuthRepository {
   AuthUser? currentUser;
   AuthUser? updatedUser;
   ApiException? requestCodeError;
+  AuthSession? requestCodeSession;
   ApiException? verifyCodeError;
   ApiException? currentUserError;
   ApiException? updatePhoneNumberError;
@@ -356,7 +374,7 @@ class _FakeAuthRepository extends AuthRepository {
   String? lastUpdatedPhoneNumber;
 
   @override
-  Future<void> requestCode({
+  Future<AuthSession?> requestCode({
     required String baseUrl,
     required String email,
     String? displayName,
@@ -370,6 +388,8 @@ class _FakeAuthRepository extends AuthRepository {
     if (throwUnexpectedOnRequestCode) {
       throw StateError('boom');
     }
+
+    return requestCodeSession;
   }
 
   @override

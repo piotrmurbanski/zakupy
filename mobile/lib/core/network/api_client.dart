@@ -46,7 +46,12 @@ class ApiClient {
     return ApiClient(baseUrl: baseUrl, accessToken: nextAccessToken);
   }
 
-  Future<void> requestCode({required String email, String? displayName}) {
+  /// Returns a session when the server signs the email in without a code
+  /// (dev only); otherwise null after the code was sent.
+  Future<AuthSession?> requestCode({
+    required String email,
+    String? displayName,
+  }) {
     return _guard(() async {
       final response = await _dio.post<Map<String, dynamic>>(
         '/auth/request-code',
@@ -59,11 +64,17 @@ class ApiClient {
 
       final status = _readString(response.data, 'status');
 
+      if (status == 'signed_in') {
+        return _authSessionFromResponse(response.data);
+      }
+
       if (status != 'code_sent') {
         throw const ApiException(
           'Serwer zwrócił nieoczekiwaną odpowiedź podczas wysyłania kodu.',
         );
       }
+
+      return null;
     });
   }
 

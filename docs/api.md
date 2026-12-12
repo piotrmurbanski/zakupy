@@ -35,6 +35,11 @@ Response:
 }
 ```
 
+Dev only: for an email listed in `AUTH_CODELESS_EMAILS` the server skips the
+code and answers `200` with `{"status": "signed_in", "sessionToken": "...",
+"user": {...}}`, the same session payload as `POST /auth/verify-code`.
+
+
 Notes:
 - `displayName` is optional and is used only when the email becomes a new user on first verification
 - response should stay generic to avoid account enumeration
