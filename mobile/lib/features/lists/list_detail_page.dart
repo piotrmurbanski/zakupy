@@ -1248,7 +1248,8 @@ class _ListDetailPageState extends State<ListDetailPage> with PeriodicRefresh {
   }
 
   bool get _canNotifyOnWhatsApp =>
-      !_isLaunchingWhatsApp && _selectedWhatsAppContact != null;
+      !_isLaunchingWhatsApp &&
+      (_sharing?.memberContacts.isNotEmpty ?? false);
 
   ListMember? get _selectedWhatsAppContact {
     for (final member in _sharing?.memberContacts ?? const <ListMember>[]) {
@@ -1295,6 +1296,7 @@ class _ListDetailPageState extends State<ListDetailPage> with PeriodicRefresh {
   Future<void> _notifyOnWhatsApp() async {
     final member = _selectedWhatsAppContact;
     if (member == null) {
+      _showMissingPhoneNumberHint();
       return;
     }
 
@@ -1352,6 +1354,19 @@ class _ListDetailPageState extends State<ListDetailPage> with PeriodicRefresh {
         });
       }
     }
+  }
+
+  void _showMissingPhoneNumberHint() {
+    final contacts = _sharing?.memberContacts ?? const <ListMember>[];
+    final names = contacts.map((member) => member.user.displayName).join(', ');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '$names nie ma zapisanego numeru telefonu. '
+          'Numer można dodać w Ustawieniach na swoim koncie.',
+        ),
+      ),
+    );
   }
 
   int _nextSortOrder() {
