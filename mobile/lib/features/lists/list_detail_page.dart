@@ -6,7 +6,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/models/item_icon.dart';
 import '../../core/network/api_client.dart';
 import '../../core/periodic_refresh.dart';
+import '../../core/widgets/bottom_action_bar.dart';
 import '../../core/network/collection_sync.dart';
+import 'add_item_sheet.dart';
 import 'share_list_dialog.dart';
 
 String? _suggestedIconKeyForProduct({
@@ -68,8 +70,7 @@ class ListDetailPage extends StatefulWidget {
   State<ListDetailPage> createState() => _ListDetailPageState();
 }
 
-class _ListDetailPageState extends State<ListDetailPage>
-    with PeriodicRefresh {
+class _ListDetailPageState extends State<ListDetailPage> with PeriodicRefresh {
   final List<ShoppingListItem> _items = <ShoppingListItem>[];
   final List<ItemSuggestion> _suggestions = <ItemSuggestion>[];
   final Set<String> _pendingItemIds = <String>{};
@@ -84,6 +85,7 @@ class _ListDetailPageState extends State<ListDetailPage>
   bool _isSharing = false;
   bool _isLaunchingWhatsApp = false;
   bool _didMutateList = false;
+  bool _showChecked = false;
   String? _errorMessage;
   _WhatsAppDraft? _lastWhatsAppDraft;
   int _temporaryItemCounter = 0;
@@ -282,10 +284,45 @@ class _ListDetailPageState extends State<ListDetailPage>
   }
 
   Future<void> _addItem() async {
+    final result = await showModalBottomSheet<AddItemSheetMoreOptions>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return AddItemSheet(
+          suggestions: List.of(_suggestions),
+          onAddName: _addItemByName,
+          onAddSuggestion: _addSuggestion,
+          onDeleteSuggestion: _confirmDeleteSuggestion,
+        );
+      },
+    );
+
+    if (result == null || !mounted) {
+      return;
+    }
+
+    await _openItemEditor(initialName: result.name);
+  }
+
+  Future<void> _addItemByName(String name) async {
+    final iconKey = _suggestedIconKeyForProduct(
+          suggestions: _suggestions,
+          name: name,
+          comment: null,
+        ) ??
+        defaultItemIconKey;
+
+    await _createItemFromDraft(ItemDraft(name: name, iconKey: iconKey));
+  }
+
+  Future<void> _openItemEditor({String initialName = ''}) async {
     final draft = await showDialog<ItemDraft>(
       context: context,
       builder: (context) {
-        return _ItemEditorDialog(suggestions: _suggestions);
+        return _ItemEditorDialog(
+          suggestions: _suggestions,
+          initialName: initialName,
+        );
       },
     );
 
@@ -466,10 +503,6 @@ class _ListDetailPageState extends State<ListDetailPage>
                 Text('Nie udało się zaktualizować produktu: ${error.message}')),
       );
     }
-  }
-
-  Future<void> _changeQuantity(ShoppingListItem item, int delta) async {
-    await _updateQuantity(item, delta);
   }
 
   Future<void> _updateQuantity(
@@ -681,7 +714,7 @@ class _ListDetailPageState extends State<ListDetailPage>
     }
   }
 
-  Future<void> _confirmDeleteSuggestion(ItemSuggestion suggestion) async {
+  Future<bool> _confirmDeleteSuggestion(ItemSuggestion suggestion) async {
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -709,14 +742,14 @@ class _ListDetailPageState extends State<ListDetailPage>
     );
 
     if (shouldDelete != true) {
-      return;
+      return false;
     }
 
     try {
       await widget.apiClient.deleteItemSuggestion(suggestion.id);
 
       if (!mounted) {
-        return;
+        return true;
       }
 
       setState(() {
@@ -728,14 +761,15 @@ class _ListDetailPageState extends State<ListDetailPage>
           content: Text('Usunięto sugestię „${suggestion.name}”.'),
         ),
       );
+      return true;
     } on ApiException catch (error) {
       if (error.isUnauthorized && widget.onUnauthorized != null) {
         await widget.onUnauthorized!();
-        return;
+        return false;
       }
 
       if (!mounted) {
-        return;
+        return false;
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -743,6 +777,7 @@ class _ListDetailPageState extends State<ListDetailPage>
           content: Text('Nie udało się usunąć sugestii: ${error.message}'),
         ),
       );
+      return false;
     }
   }
 
@@ -870,6 +905,8 @@ class _ListDetailPageState extends State<ListDetailPage>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return PopScope<bool>(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -881,6 +918,7 @@ class _ListDetailPageState extends State<ListDetailPage>
       },
       child: Scaffold(
         appBar: AppBar(
+          toolbarHeight: 64,
           leading: BackButton(
             onPressed: () => Navigator.of(context).pop(_didMutateList),
           ),
@@ -892,11 +930,16 @@ class _ListDetailPageState extends State<ListDetailPage>
                 _listName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               if (_plannedFor != null)
                 Text(
                   'Data: ${_formatDate(_plannedFor!)}',
-                  style: Theme.of(context).textTheme.labelMedium,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
             ],
           ),
@@ -911,20 +954,22 @@ class _ListDetailPageState extends State<ListDetailPage>
                   : const Icon(Icons.chat_outlined),
               tooltip: 'Powiadom przez WhatsApp',
             ),
-            IconButton(
-              onPressed: () => _reloadItems(),
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Odśwież',
-            ),
             PopupMenuButton<_ListAction>(
               onSelected: (action) {
-                if (action == _ListAction.share) {
-                  _shareList();
-                } else if (action == _ListAction.rename) {
-                  _editList();
+                switch (action) {
+                  case _ListAction.refresh:
+                    _reloadItems();
+                  case _ListAction.share:
+                    _shareList();
+                  case _ListAction.rename:
+                    _editList();
                 }
               },
               itemBuilder: (context) => [
+                const PopupMenuItem<_ListAction>(
+                  value: _ListAction.refresh,
+                  child: Text('Odśwież'),
+                ),
                 PopupMenuItem<_ListAction>(
                   value: _ListAction.share,
                   enabled: !_isSharing,
@@ -938,10 +983,14 @@ class _ListDetailPageState extends State<ListDetailPage>
               ],
             ),
           ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(92),
+            child: _buildProgressHeader(context),
+          ),
         ),
-        floatingActionButton: FloatingActionButton(
+        bottomNavigationBar: BottomActionBar(
+          label: 'Dodaj produkt',
           onPressed: _addItem,
-          child: const Icon(Icons.add),
         ),
         body: RefreshIndicator(
           onRefresh: () async {
@@ -951,6 +1000,60 @@ class _ListDetailPageState extends State<ListDetailPage>
           },
           child: _buildBody(context),
         ),
+      ),
+    );
+  }
+
+  Widget _buildProgressHeader(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final total = _items.length;
+    final checked = _items.where((item) => item.isChecked).length;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: total == 0 ? 0 : checked / total,
+                    minHeight: 8,
+                    backgroundColor: colors.surfaceContainerHigh,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                '$checked/$total',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: colors.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment<bool>(value: false, label: Text('Do kupienia')),
+                ButtonSegment<bool>(value: true, label: Text('Wszystko')),
+              ],
+              selected: <bool>{_showChecked},
+              onSelectionChanged: (selection) {
+                setState(() {
+                  _showChecked = selection.first;
+                });
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -967,14 +1070,6 @@ class _ListDetailPageState extends State<ListDetailPage>
     await _toggleItem(item, checked);
   }
 
-  Future<void> _onIncrementRequested(ShoppingListItem item) async {
-    if (_isItemPending(item.id)) {
-      return;
-    }
-
-    await _changeQuantity(item, 1);
-  }
-
   Future<void> _onEditRequested(ShoppingListItem item) async {
     if (_isItemPending(item.id)) {
       return;
@@ -983,17 +1078,13 @@ class _ListDetailPageState extends State<ListDetailPage>
     await _editItem(item);
   }
 
-  String _itemLabel(ShoppingListItem item) {
-    if (item.quantity <= 1) {
-      return item.name;
-    }
-
-    return '${item.name} (${item.quantity})';
-  }
-
   Widget _buildItemTile(ShoppingListItem item) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final isPending = _isItemPending(item.id);
-    final iconOption = itemIconOptionForKey(item.iconKey);
+    final comment = item.comment?.trim() ?? '';
+    final textColor =
+        item.isChecked ? colors.onSurfaceVariant : colors.onSurface;
 
     return Dismissible(
       key: ValueKey<String>(item.id),
@@ -1003,49 +1094,93 @@ class _ListDetailPageState extends State<ListDetailPage>
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.errorContainer,
-          borderRadius: BorderRadius.circular(12),
+          color: colors.errorContainer,
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Icon(
           Icons.delete_outline,
-          color: Theme.of(context).colorScheme.onErrorContainer,
+          color: colors.onErrorContainer,
         ),
       ),
       confirmDismiss: (_) async {
         await _deleteItem(item, confirm: false);
         return false;
       },
-      child: Card(
-        child: ListTile(
-          onTap: isPending ? null : () => _onIncrementRequested(item),
+      child: Material(
+        color: item.isChecked
+            ? colors.surfaceContainerLow
+            : colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: isPending
+              ? null
+              : () => _onToggleRequested(item, !item.isChecked),
           onLongPress: isPending ? null : () => _onEditRequested(item),
-          leading: Checkbox(
-            value: item.isChecked,
-            onChanged: isPending
-                ? null
-                : (checked) => _onToggleRequested(item, checked),
-          ),
-          title: Text(
-            _itemLabel(item),
-            style: TextStyle(
-              decoration: item.isChecked
-                  ? TextDecoration.lineThrough
-                  : TextDecoration.none,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 6, 4, 6),
+              child: Row(
+                children: [
+                  Transform.scale(
+                    scale: 1.3,
+                    child: Checkbox(
+                      value: item.isChecked,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      onChanged: isPending
+                          ? null
+                          : (checked) => _onToggleRequested(item, checked),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          item.name,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: textColor,
+                            decoration: item.isChecked
+                                ? TextDecoration.lineThrough
+                                : TextDecoration.none,
+                          ),
+                        ),
+                        if (comment.isNotEmpty)
+                          Text(
+                            comment,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (item.quantity > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(
+                        '${item.quantity}×',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: textColor,
+                        ),
+                      ),
+                    ),
+                  IconButton(
+                    onPressed: isPending ? null : () => _onEditRequested(item),
+                    icon: const Icon(Icons.edit_outlined),
+                    color: colors.onSurfaceVariant,
+                    tooltip: 'Edytuj produkt',
+                  ),
+                ],
+              ),
             ),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                onPressed: isPending ? null : () => _onEditRequested(item),
-                icon: const Icon(Icons.edit_outlined),
-                tooltip: 'Edytuj produkt',
-              ),
-              Tooltip(
-                message: iconOption.label,
-                child: buildItemIconBadge(iconOption),
-              ),
-            ],
           ),
         ),
       ),
@@ -1113,7 +1248,8 @@ class _ListDetailPageState extends State<ListDetailPage>
   }
 
   bool get _canNotifyOnWhatsApp =>
-      !_isLaunchingWhatsApp && _selectedWhatsAppContact != null;
+      !_isLaunchingWhatsApp &&
+      (_sharing?.memberContacts.isNotEmpty ?? false);
 
   ListMember? get _selectedWhatsAppContact {
     for (final member in _sharing?.memberContacts ?? const <ListMember>[]) {
@@ -1160,6 +1296,7 @@ class _ListDetailPageState extends State<ListDetailPage>
   Future<void> _notifyOnWhatsApp() async {
     final member = _selectedWhatsAppContact;
     if (member == null) {
+      _showMissingPhoneNumberHint();
       return;
     }
 
@@ -1217,6 +1354,19 @@ class _ListDetailPageState extends State<ListDetailPage>
         });
       }
     }
+  }
+
+  void _showMissingPhoneNumberHint() {
+    final contacts = _sharing?.memberContacts ?? const <ListMember>[];
+    final names = contacts.map((member) => member.user.displayName).join(', ');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '$names nie ma zapisanego numeru telefonu. '
+          'Numer można dodać w Ustawieniach na swoim koncie.',
+        ),
+      ),
+    );
   }
 
   int _nextSortOrder() {
@@ -1300,85 +1450,111 @@ class _ListDetailPageState extends State<ListDetailPage>
       );
     }
 
-    if (_items.isEmpty) {
-      return ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-        children: [
-          const SizedBox(height: 160),
-          const Center(child: Text('Brak produktów. Dodaj pierwszy.')),
-          if (_suggestions.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            _buildSuggestionsSection(context),
-          ],
-        ],
-      );
-    }
+    final visibleItems = _showChecked
+        ? _items
+        : _items.where((item) => !item.isChecked).toList(growable: false);
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       children: [
-        for (final item in _items) ...[
-          _buildItemTile(item),
-          const SizedBox(height: 8),
-        ],
-        if (_suggestions.isNotEmpty) _buildSuggestionsSection(context),
+        if (_items.isEmpty)
+          _buildEmptyState(context, 'Brak produktów. Dodaj pierwszy.')
+        else if (visibleItems.isEmpty)
+          _buildEmptyState(context, 'Wszystko w koszyku', highlight: true)
+        else
+          for (final group in _groupByCategory(visibleItems)) ...[
+            _buildGroupHeader(context, group.option),
+            for (final item in group.items) ...[
+              _buildItemTile(item),
+              const SizedBox(height: 6),
+            ],
+            const SizedBox(height: 12),
+          ],
       ],
     );
   }
 
-  Widget _buildSuggestionsSection(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 16),
-        Text(
-          'Sugestie',
-          style: Theme.of(context).textTheme.titleMedium,
+  Widget _buildEmptyState(
+    BuildContext context,
+    String message, {
+    bool highlight = false,
+  }) {
+    final theme = Theme.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 120),
+      child: Center(
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: highlight
+              ? theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: theme.colorScheme.primary,
+                )
+              : theme.textTheme.bodyLarge,
         ),
-        const SizedBox(height: 8),
-        Text(
-          'Najczęściej dodawane produkty. Przytrzymaj sugestię, aby ją usunąć.',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: _suggestions.map(
-            (suggestion) {
-              final iconOption = itemIconOptionForKey(suggestion.iconKey);
-              return GestureDetector(
-                onLongPress: () => _confirmDeleteSuggestion(suggestion),
-                child: ActionChip(
-                  backgroundColor: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerHighest
-                      .withValues(alpha: 0.6),
-                  avatar: Tooltip(
-                    message: iconOption.label,
-                    child: buildItemIconBadge(iconOption, size: 24),
-                  ),
-                  label: Text(
-                    suggestion.comment == null || suggestion.comment!.isEmpty
-                        ? suggestion.name
-                        : '${suggestion.name} • ${suggestion.comment}',
-                  ),
-                  onPressed: () => _addSuggestion(suggestion),
-                ),
-              );
-            },
-          ).toList(growable: false),
-        ),
-      ],
+      ),
     );
+  }
+
+  Widget _buildGroupHeader(BuildContext context, ItemIconOption option) {
+    final theme = Theme.of(context);
+    final label = option.key == defaultItemIconKey ? 'Inne' : option.label;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+      child: Row(
+        children: [
+          Tooltip(
+            message: option.label,
+            child: buildItemIconBadge(option, size: 24),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            label.toUpperCase(),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Groups items by category in the order of [itemIconOptions], with
+  /// uncategorised items last. Order inside a group is preserved.
+  List<_ItemGroup> _groupByCategory(List<ShoppingListItem> items) {
+    final byKey = <String, List<ShoppingListItem>>{};
+    for (final item in items) {
+      final key = itemIconOptionForKey(item.iconKey).key;
+      byKey.putIfAbsent(key, () => <ShoppingListItem>[]).add(item);
+    }
+
+    final orderedOptions = [
+      ...itemIconOptions.where((option) => option.key != defaultItemIconKey),
+      itemIconOptionForKey(defaultItemIconKey),
+    ];
+
+    return [
+      for (final option in orderedOptions)
+        if (byKey[option.key] != null)
+          _ItemGroup(option: option, items: byKey[option.key]!),
+    ];
   }
 }
 
-enum _ListAction { share, rename }
+class _ItemGroup {
+  const _ItemGroup({required this.option, required this.items});
+
+  final ItemIconOption option;
+  final List<ShoppingListItem> items;
+}
+
+enum _ListAction { refresh, share, rename }
 
 enum _WhatsAppDraftKind { generic, added, updated, removed, updatedList }
 
@@ -1468,9 +1644,11 @@ class _ItemEditorDialog extends StatefulWidget {
   const _ItemEditorDialog({
     this.initialItem,
     required this.suggestions,
+    this.initialName = '',
   });
 
   final ShoppingListItem? initialItem;
+  final String initialName;
   final List<ItemSuggestion> suggestions;
 
   @override
@@ -1490,7 +1668,7 @@ class _ItemEditorDialogState extends State<_ItemEditorDialog> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(
-      text: widget.initialItem?.name ?? '',
+      text: widget.initialItem?.name ?? widget.initialName,
     );
     _commentController = TextEditingController(
       text: widget.initialItem?.comment ?? '',
@@ -1500,6 +1678,14 @@ class _ItemEditorDialogState extends State<_ItemEditorDialog> {
     _isChecked = widget.initialItem?.isChecked ?? false;
     _quantity = widget.initialItem?.quantity ?? 1;
     _iconKey = widget.initialItem?.iconKey ?? defaultItemIconKey;
+    if (widget.initialItem == null && widget.initialName.isNotEmpty) {
+      _iconKey = _suggestedIconKeyForProduct(
+            suggestions: widget.suggestions,
+            name: widget.initialName,
+            comment: null,
+          ) ??
+          defaultItemIconKey;
+    }
   }
 
   @override

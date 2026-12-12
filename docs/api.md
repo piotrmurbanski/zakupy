@@ -35,6 +35,11 @@ Response:
 }
 ```
 
+Dev only: for an email listed in `AUTH_CODELESS_EMAILS` the server skips the
+code and answers `200` with `{"status": "signed_in", "sessionToken": "...",
+"user": {...}}`, the same session payload as `POST /auth/verify-code`.
+
+
 Notes:
 - `displayName` is optional and is used only when the email becomes a new user on first verification
 - response should stay generic to avoid account enumeration
@@ -175,11 +180,16 @@ Response:
       "isArchived": false,
       "archivedAt": null,
       "createdAt": "2026-03-29T10:00:00.000Z",
-      "updatedAt": "2026-03-29T10:00:00.000Z"
+      "updatedAt": "2026-03-29T10:00:00.000Z",
+      "itemCount": 7,
+      "checkedCount": 2
     }
   ]
 }
 ```
+
+`itemCount` and `checkedCount` are only returned by this endpoint. The app
+uses them for the progress bar on each list card.
 
 Notes:
 - by default this returns active lists only

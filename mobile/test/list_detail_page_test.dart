@@ -6,6 +6,31 @@ import 'package:zakupy_mobile/core/network/api_client.dart';
 import 'package:zakupy_mobile/features/lists/list_detail_page.dart';
 import 'package:zakupy_mobile/features/lists/share_list_dialog.dart';
 
+Future<void> addItemThroughSheet(WidgetTester tester, String name) async {
+  await tester.tap(find.text('Dodaj produkt'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField).first, name);
+  await tester.tap(find.widgetWithText(FilledButton, 'Dodaj'));
+  await tester.pumpAndSettle();
+  await closeSheet(tester);
+}
+
+Future<void> closeSheet(WidgetTester tester) async {
+  await tester.tapAt(const Offset(20, 20));
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapMenuAction(WidgetTester tester, String label) async {
+  await tester.tap(find.byIcon(Icons.more_vert));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label));
+}
+
+Future<void> showAllItems(WidgetTester tester) async {
+  await tester.tap(find.text('Wszystko'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   Widget buildSubject(
     _FakeApiClient apiClient, {
@@ -38,17 +63,12 @@ void main() {
     await tester.pumpWidget(buildSubject(apiClient));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-        find.widgetWithText(TextFormField, 'Nazwa'), 'Bread');
-    await tester.tap(find.widgetWithText(FilledButton, 'Zapisz'));
-    await tester.pumpAndSettle();
+    await addItemThroughSheet(tester, 'Bread');
 
     expect(find.text('Bread'), findsOneWidget);
     expect(apiClient.createItemCalls, 1);
 
-    await tester.tap(find.byIcon(Icons.refresh));
+    await tapMenuAction(tester, 'Odśwież');
     await tester.pump();
 
     expect(find.text('Bread'), findsOneWidget);
@@ -260,12 +280,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Oat milk'), findsOneWidget);
-    expect(find.textContaining('Milk (2)'), findsNothing);
+    expect(find.text('Milk'), findsNothing);
 
     updateCompleter.completeError(const ApiException('Save failed'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Milk (2)'), findsOneWidget);
+    expect(find.text('Milk'), findsOneWidget);
     expect(find.textContaining('Oat milk'), findsNothing);
     expect(find.text('Nie udało się zapisać produktu: Save failed'),
         findsOneWidget);
@@ -286,10 +306,10 @@ void main() {
     await tester.pumpWidget(buildSubject(apiClient));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.refresh));
+    await tapMenuAction(tester, 'Odśwież');
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Milk (2)'), findsOneWidget);
+    expect(find.text('Milk'), findsOneWidget);
     expect(
       find.textContaining('Nie udało się odświeżyć produktów: Refresh failed'),
       findsOneWidget,
@@ -307,6 +327,7 @@ void main() {
 
     await tester.pumpWidget(buildSubject(apiClient));
     await tester.pumpAndSettle();
+    await showAllItems(tester);
 
     await tester.tap(find.byType(Checkbox));
     await tester.pump();
@@ -333,15 +354,15 @@ void main() {
     await tester.pumpWidget(buildSubject(apiClient));
     await tester.pumpAndSettle();
 
-    await tester.drag(find.text('Milk (2)'), const Offset(-500, 0));
+    await tester.drag(find.text('Milk'), const Offset(-500, 0));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Milk (2)'), findsNothing);
+    expect(find.text('Milk'), findsNothing);
 
     deleteCompleter.completeError(const ApiException('Delete failed'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Milk (2)'), findsOneWidget);
+    expect(find.text('Milk'), findsOneWidget);
     expect(find.text('Nie udało się usunąć produktu: Delete failed'),
         findsOneWidget);
   });
@@ -405,6 +426,7 @@ void main() {
 
     await tester.pumpWidget(buildSubject(apiClient));
     await tester.pumpAndSettle();
+    await showAllItems(tester);
 
     expect(
       tester.getTopLeft(find.text('Milk')).dy,
@@ -448,9 +470,12 @@ void main() {
     await tester.pumpWidget(buildSubject(apiClient));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sugestie'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ActionChip, 'Milk • 2%'));
+    await tester.tap(find.text('Dodaj produkt'));
     await tester.pumpAndSettle();
+    expect(find.text('CZĘSTO KUPOWANE'), findsOneWidget);
+    await tester.tap(find.text('Milk • 2%'));
+    await tester.pumpAndSettle();
+    await closeSheet(tester);
 
     expect(apiClient.createItemCalls, 1);
     expect(apiClient.lastCreatedDraft?.iconKey, 'eggs');
@@ -477,7 +502,9 @@ void main() {
     await tester.pumpWidget(buildSubject(apiClient));
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.widgetWithText(ActionChip, 'Milk • 2%'));
+    await tester.tap(find.text('Dodaj produkt'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Milk • 2%'));
     await tester.pumpAndSettle();
 
     expect(find.text('Usunąć sugestię?'), findsOneWidget);
@@ -488,7 +515,7 @@ void main() {
     expect(find.text('Milk • 2%'), findsNothing);
   });
 
-  testWidgets('increments item quantity on tap', (tester) async {
+  testWidgets('checks an item off when its row is tapped', (tester) async {
     final apiClient = _FakeApiClient(
       items: <ShoppingListItem>[_milkItem],
     );
@@ -496,14 +523,43 @@ void main() {
     await tester.pumpWidget(buildSubject(apiClient));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Milk (2)'));
+    expect(find.text('2×'), findsOneWidget);
+    await tester.tap(find.text('Milk'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Milk (3)'), findsOneWidget);
-    expect(apiClient.lastUpdatedDraft?.quantity, 3);
+    expect(apiClient.lastUpdatedDraft?.isChecked, isTrue);
+    expect(apiClient.lastUpdatedDraft?.quantity, 2);
+    expect(find.text('Wszystko w koszyku'), findsOneWidget);
+    expect(find.text('1/1'), findsOneWidget);
   });
 
-  testWidgets('keeps WhatsApp notify disabled without a linked phone number', (
+  testWidgets('adds a typed product with the icon of a matching suggestion', (
+    tester,
+  ) async {
+    final apiClient = _FakeApiClient(
+      items: <ShoppingListItem>[],
+      suggestions: <ItemSuggestion>[
+        ItemSuggestion(
+          id: 'suggestion_milk',
+          name: 'Milk',
+          comment: null,
+          iconKey: 'eggs',
+          usageCount: 12,
+          lastUsedAt: DateTime.utc(2026, 4, 10, 12),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(buildSubject(apiClient));
+    await tester.pumpAndSettle();
+
+    await addItemThroughSheet(tester, 'milk');
+
+    expect(apiClient.lastCreatedDraft?.name, 'milk');
+    expect(apiClient.lastCreatedDraft?.iconKey, 'eggs');
+  });
+
+  testWidgets('explains a missing phone number instead of opening WhatsApp', (
     tester,
   ) async {
     final apiClient = _FakeApiClient(
@@ -526,13 +582,13 @@ void main() {
     await tester.pumpWidget(buildSubject(apiClient, canManageList: true));
     await tester.pumpAndSettle();
 
-    final notifyButton = tester.widget<IconButton>(
-      find.ancestor(
-        of: find.byIcon(Icons.chat_outlined),
-        matching: find.byType(IconButton),
-      ),
+    await tester.tap(find.byTooltip('Powiadom przez WhatsApp'));
+    await tester.pump();
+
+    expect(
+      find.textContaining('Second User nie ma zapisanego numeru telefonu'),
+      findsOneWidget,
     );
-    expect(notifyButton.onPressed, isNull);
   });
 
   testWidgets('launches WhatsApp with a prefilled last-change message', (
@@ -568,14 +624,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Nazwa'),
-      'Bread',
-    );
-    await tester.tap(find.widgetWithText(FilledButton, 'Zapisz'));
-    await tester.pumpAndSettle();
+    await addItemThroughSheet(tester, 'Bread');
 
     await tester.tap(find.byTooltip('Powiadom przez WhatsApp'));
     await tester.pumpAndSettle();
