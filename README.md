@@ -22,13 +22,13 @@ W kodzie są już dostępne:
 ## Synchronizacja między telefonami
 
 Aktualny model synchronizacji jest prosty i oparty o polling:
-- ekran list odświeża się automatycznie co 15 sekund
-- widok szczegółów listy odświeża się automatycznie co 15 sekund
+- ekran list odświeża się automatycznie co 30 sekund
+- widok szczegółów listy odświeża się automatycznie co 30 sekund
 - nadal działa ręczny refresh przyciskiem oraz pull-to-refresh
 
 W praktyce oznacza to:
-- nowa udostępniona lista powinna pojawić się na drugim telefonie maksymalnie po około 15 sekundach, jeśli użytkownik jest na ekranie list
-- dodany, usunięty albo zmodyfikowany element powinien pojawić się na drugim telefonie maksymalnie po około 15 sekundach, jeśli użytkownik ma otwartą tę listę
+- nowa udostępniona lista powinna pojawić się na drugim telefonie maksymalnie po około 30 sekundach, jeśli użytkownik jest na ekranie list
+- dodany, usunięty albo zmodyfikowany element powinien pojawić się na drugim telefonie maksymalnie po około 30 sekundach, jeśli użytkownik ma otwartą tę listę
 
 ## Struktura repozytorium
 
@@ -62,12 +62,16 @@ Sprawdzenie:
 curl http://localhost:3000/health
 ```
 
-Pierwszy endpoint testowy:
+Logowanie (kod jednorazowy wysyłany mailem; bez skonfigurowanego SMTP kod trafia do logów backendu):
 
 ```bash
-curl -X POST http://localhost:3000/auth/register \
+curl -X POST http://localhost:3000/auth/request-code \
   -H "Content-Type: application/json" \
-  -d '{"email":"test@example.com","password":"supersecret123","displayName":"Piotr"}'
+  -d '{"email":"test@example.com"}'
+
+curl -X POST http://localhost:3000/auth/verify-code \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@example.com","code":"123456","displayName":"Piotr"}'
 ```
 
 Logi:

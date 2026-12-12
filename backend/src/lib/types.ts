@@ -103,6 +103,21 @@ export type AuthPrisma = {
         attemptCount?: number;
       };
     }): Promise<AuthCodeRecord>;
+    updateMany(args: {
+      where: {
+        id: string;
+        consumedAt?: null;
+        attemptCount?: {
+          lt: number;
+        };
+      };
+      data: {
+        consumedAt?: Date;
+        attemptCount?: {
+          increment: number;
+        };
+      };
+    }): Promise<{ count: number }>;
   };
   authSession: {
     findFirst(args: {
