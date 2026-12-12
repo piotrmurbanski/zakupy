@@ -559,7 +559,7 @@ void main() {
     expect(apiClient.lastCreatedDraft?.iconKey, 'eggs');
   });
 
-  testWidgets('keeps WhatsApp notify disabled without a linked phone number', (
+  testWidgets('explains a missing phone number instead of opening WhatsApp', (
     tester,
   ) async {
     final apiClient = _FakeApiClient(
@@ -582,13 +582,13 @@ void main() {
     await tester.pumpWidget(buildSubject(apiClient, canManageList: true));
     await tester.pumpAndSettle();
 
-    final notifyButton = tester.widget<IconButton>(
-      find.ancestor(
-        of: find.byIcon(Icons.chat_outlined),
-        matching: find.byType(IconButton),
-      ),
+    await tester.tap(find.byTooltip('Powiadom przez WhatsApp'));
+    await tester.pump();
+
+    expect(
+      find.textContaining('Second User nie ma zapisanego numeru telefonu'),
+      findsOneWidget,
     );
-    expect(notifyButton.onPressed, isNull);
   });
 
   testWidgets('launches WhatsApp with a prefilled last-change message', (
