@@ -70,6 +70,7 @@ async function buildApp(options: {
   sessions?: TestSession[];
   invitations?: TestInvitation[];
   codelessEmails?: string[];
+  onAuthCodeRead?: (authCode: TestAuthCode) => void;
 }) {
   const app = Fastify();
   const now = options.now ?? new Date('2026-04-05T20:00:00.000Z');
@@ -155,7 +156,17 @@ async function buildApp(options: {
           items = items.sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
         }
 
-        return items[0] ?? null;
+        const found = items[0];
+
+        if (!found) {
+          return null;
+        }
+
+        // Return a snapshot like a real database read, then let a test simulate
+        // another request changing the stored row before this one continues.
+        const snapshot = { ...found };
+        options.onAuthCodeRead?.(found);
+        return snapshot;
       },
       create: async ({ data }: { data: { email: string; codeHash: string; expiresAt: Date } }) => {
         const authCode: TestAuthCode = {
@@ -189,6 +200,43 @@ async function buildApp(options: {
 
         authCode.updatedAt = now;
         return authCode;
+      },
+      updateMany: async ({
+        where,
+        data
+      }: {
+        where: { id: string; consumedAt?: null; attemptCount?: { lt: number } };
+        data: { consumedAt?: Date; attemptCount?: { increment: number } };
+      }) => {
+        const matches = authCodes.filter((item) => {
+          if (item.id !== where.id) {
+            return false;
+          }
+
+          if (where.consumedAt === null && item.consumedAt !== null) {
+            return false;
+          }
+
+          if (where.attemptCount && !(item.attemptCount < where.attemptCount.lt)) {
+            return false;
+          }
+
+          return true;
+        });
+
+        for (const authCode of matches) {
+          if (data.consumedAt !== undefined) {
+            authCode.consumedAt = data.consumedAt;
+          }
+
+          if (data.attemptCount !== undefined) {
+            authCode.attemptCount += data.attemptCount.increment;
+          }
+
+          authCode.updatedAt = now;
+        }
+
+        return { count: matches.length };
       }
     },
     authSession: {
@@ -471,6 +519,71 @@ test('POST /auth/verify-code rejects an invalid code and increments attempts', a
 
     assert.equal(response.statusCode, 401);
     assert.equal(authCodes[0]?.attemptCount, 1);
+  } finally {
+    await app.close();
+  }
+});
+
+function buildPendingAuthCode(): TestAuthCode {
+  return {
+    id: 'code_1',
+    email: 'test@example.com',
+    codeHash: hashSecret('123456'),
+    expiresAt: new Date('2026-04-05T20:10:00.000Z'),
+    consumedAt: null,
+    attemptCount: 0,
+    createdAt: new Date('2026-04-05T20:00:00.000Z'),
+    updatedAt: new Date('2026-04-05T20:00:00.000Z')
+  };
+}
+
+test('POST /auth/verify-code rejects a guess when concurrent requests used up the attempts', async () => {
+  const { app, sessions } = await buildApp({
+    authCodes: [buildPendingAuthCode()],
+    // Other requests spend every attempt after this one has read the code.
+    onAuthCodeRead: (authCode) => {
+      authCode.attemptCount = 5;
+    }
+  });
+
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/verify-code',
+      payload: {
+        email: 'test@example.com',
+        code: '123456'
+      }
+    });
+
+    assert.equal(response.statusCode, 429);
+    assert.equal(sessions.length, 0);
+  } finally {
+    await app.close();
+  }
+});
+
+test('POST /auth/verify-code does not issue a second session when a concurrent request consumed the code', async () => {
+  const { app, sessions } = await buildApp({
+    authCodes: [buildPendingAuthCode()],
+    // Another request redeems the code after this one has read it.
+    onAuthCodeRead: (authCode) => {
+      authCode.consumedAt = new Date('2026-04-05T20:00:00.000Z');
+    }
+  });
+
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/verify-code',
+      payload: {
+        email: 'test@example.com',
+        code: '123456'
+      }
+    });
+
+    assert.equal(response.statusCode, 401);
+    assert.equal(sessions.length, 0);
   } finally {
     await app.close();
   }
